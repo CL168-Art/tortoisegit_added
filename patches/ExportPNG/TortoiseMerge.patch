@@ -1,0 +1,175 @@
+diff --git a/src/Resources/TortoiseGitMergeRibbon.xml b/src/Resources/TortoiseGitMergeRibbon.xml
+index 908c3cdfb..2d06a5d0f 100644
+--- a/src/Resources/TortoiseGitMergeRibbon.xml
++++ b/src/Resources/TortoiseGitMergeRibbon.xml
+@@ -64,6 +64,11 @@
+         <Image Source="ribbon/Redo.bmp"/>
+       </Command.LargeImages>
+     </Command>
++    <Command Name="cmdExport" LabelTitle="Export" Id="33003">
++      <Command.LargeImages>
++        <Image Source="ribbon/Export.bmp"/>
++      </Command.LargeImages>
++    </Command>
+     <Command Name="cmdReload" LabelTitle="Reload" Id="32794" Keytip="R">
+       <Command.LargeImages>
+         <Image Source="ribbon/Refresh.bmp"/>
+@@ -339,7 +344,8 @@
+           <Group CommandName="cmdGroupEdit">
+             <SizeDefinition >
+               <GroupSizeDefinition Size="Large">
+-                <ControlSizeDefinition ImageSize="Large"/>
++                <ControlSizeDefinition ImageSize="Small"/>
++                <ControlSizeDefinition ImageSize="Small"/>
+                 <ColumnBreak ShowSeparator="true"/>
+                 <ControlSizeDefinition ImageSize="Large" />
+                 <Row>
+@@ -367,7 +373,8 @@
+                 <ControlSizeDefinition ImageSize="Large" />
+               </GroupSizeDefinition>
+               <GroupSizeDefinition Size="Medium">
+-                <ControlSizeDefinition ImageSize="Large"/>
++                <ControlSizeDefinition ImageSize="Small"/>
++                <ControlSizeDefinition ImageSize="Small"/>
+                 <ColumnBreak ShowSeparator="true"/>
+                 <ControlSizeDefinition ImageSize="Large" />
+                 <Row>
+@@ -403,7 +410,8 @@
+                 <ControlSizeDefinition ImageSize="Large" />
+               </GroupSizeDefinition>
+               <GroupSizeDefinition Size="Small">
+-                <ControlSizeDefinition ImageSize="Large"/>
++                <ControlSizeDefinition ImageSize="Small"/>
++                <ControlSizeDefinition ImageSize="Small"/>
+                 <ColumnBreak ShowSeparator="true"/>
+                 <ControlSizeDefinition ImageSize="Large" />
+                 <Row>
+@@ -439,6 +447,7 @@
+                 <ControlSizeDefinition ImageSize="Large" />
+               </GroupSizeDefinition>
+             </SizeDefinition>
++            <Button CommandName="cmdExport" />
+             <Button CommandName="cmdSave" />
+             <Button CommandName="cmdReload" />
+             <Button CommandName="cmdUndo" />
+diff --git a/src/Resources/TortoiseMergeENG.rc b/src/Resources/TortoiseMergeENG.rc
+index 723a34a3c..88b1a0f68 100644
+--- a/src/Resources/TortoiseMergeENG.rc
++++ b/src/Resources/TortoiseMergeENG.rc
+@@ -514,6 +514,8 @@ BEGIN
+         MENUITEM "&Enable edit",                ID_EDIT_ENABLE
+         MENUITEM SEPARATOR
+         MENUITEM "E&xit",                       ID_APP_EXIT
++        MENUITEM SEPARATOR
++        MENUITEM "Export",                      ID_FILE_EXPORT
+     END
+     POPUP "&Edit"
+     BEGIN
+diff --git a/src/TortoiseMerge/MainFrm.cpp b/src/TortoiseMerge/MainFrm.cpp
+index 6c60f4422..011aeb880 100644
+--- a/src/TortoiseMerge/MainFrm.cpp
++++ b/src/TortoiseMerge/MainFrm.cpp
+@@ -42,6 +42,7 @@
+ #include "Windows10Colors.h"
+ #include "DarkModeHelper.h"
+ #include "ThemeMFCVisualManager.h"
++#include "DiffViewExporter.h"
+ 
+ #ifdef _DEBUG
+ #define new DEBUG_NEW
+@@ -189,6 +190,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWndEx)
+ 	ON_WM_SETTINGCHANGE()
+ 	ON_WM_SYSCOLORCHANGE()
+ 	ON_MESSAGE(WM_DPICHANGED, OnDPIChanged)
++	ON_COMMAND(ID_FILE_EXPORT, &CMainFrame::OnFileExport)
+ END_MESSAGE_MAP()
+ 
+ static UINT indicators[] =
+@@ -3764,6 +3766,31 @@ void CMainFrame::OnUpdateTabModeBottom(CCmdUI *pCmdUI)
+ 	OnUpdateTabMode(m_pwndBottomView, pCmdUI, ID_INDICATOR_BOTTOMTABMODESTART);
+ }
+ 
++void CMainFrame::OnFileExport()
++{
++	OPENFILENAME ofn = { 0 };
++	wchar_t szFile[MAX_PATH] = { 0 };
++	ofn.lStructSize = sizeof(OPENFILENAME);
++	ofn.hwndOwner = *this;
++	ofn.lpstrFile = szFile;
++	ofn.nMaxFile = sizeof(szFile) / sizeof(wchar_t);
++	TCHAR szFilter[] =
++	_T("PNG Files (*.png)\0*.png\0All Files (*.*)\0*.*\0\0");
++	ofn.lpstrFilter = szFilter;
++	ofn.nFilterIndex = 1;
++	ofn.lpstrFileTitle = nullptr;
++	ofn.lpstrDefExt = L"diff";
++	ofn.nMaxFileTitle = 0;
++	ofn.lpstrInitialDir = nullptr;
++	TCHAR szFileTitle[] =
++	_T("Export PNG");
++	ofn.lpstrTitle = szFileTitle;
++	ofn.Flags = OFN_ENABLESIZING | OFN_EXPLORER;
++	ofn.Flags |= OFN_OVERWRITEPROMPT;
++	if (GetSaveFileName(&ofn) == TRUE)
++		ExportPNG(&m_wndSplitter, m_pwndLeftView, ofn.lpstrFile);
++}
++
+ void CMainFrame::OnUpdateTabMode(CBaseView *view, CCmdUI *pCmdUI, int startid)
+ {
+ 	if (view)
+diff --git a/src/TortoiseMerge/MainFrm.h b/src/TortoiseMerge/MainFrm.h
+index bfc3100df..4822963d0 100644
+--- a/src/TortoiseMerge/MainFrm.h
++++ b/src/TortoiseMerge/MainFrm.h
+@@ -199,6 +199,7 @@ protected:
+ 	afx_msg void	OnUpdateTabModeLeft(CCmdUI *pCmdUI);
+ 	afx_msg void	OnUpdateTabModeRight(CCmdUI *pCmdUI);
+ 	afx_msg void	OnUpdateTabModeBottom(CCmdUI *pCmdUI);
++	afx_msg void	OnFileExport();
+ 	afx_msg void	OnUpdateThreeWayActions(CCmdUI* pCmdUI);
+ 	afx_msg void	OnUpdateColumnStatusBar(CCmdUI* pCmdUI);
+ 	afx_msg void	OnUpdateMarkedWords(CCmdUI* pCmdUI);
+diff --git a/src/TortoiseMerge/TortoiseMerge.vcxproj b/src/TortoiseMerge/TortoiseMerge.vcxproj
+index bdeaff360..82f1b9405 100644
+--- a/src/TortoiseMerge/TortoiseMerge.vcxproj
++++ b/src/TortoiseMerge/TortoiseMerge.vcxproj
+@@ -88,6 +88,7 @@
+     <ClCompile Include="..\Utils\TaskbarUUID.cpp" />
+     <ClCompile Include="..\Utils\Theme.cpp" />
+     <ClCompile Include="..\Utils\Windows10Colors.cpp" />
++    <ClCompile Include="DiffViewExporter.cpp" />
+     <ClCompile Include="EditorConfigWrapper.cpp" />
+     <ClCompile Include="EncodingDlg.cpp" />
+     <ClCompile Include="EOL.cpp" />
+diff --git a/src/TortoiseMerge/TortoiseMerge.vcxproj.filters b/src/TortoiseMerge/TortoiseMerge.vcxproj.filters
+index 10a1b04c4..79b4750e0 100644
+--- a/src/TortoiseMerge/TortoiseMerge.vcxproj.filters
++++ b/src/TortoiseMerge/TortoiseMerge.vcxproj.filters
+@@ -366,6 +366,9 @@
+     <ClCompile Include="..\Utils\Monitor.cpp">
+       <Filter>Utils</Filter>
+     </ClCompile>
++    <ClCompile Include="DiffViewExporter.cpp">
++      <Filter>Source Files</Filter>
++    </ClCompile>
+   </ItemGroup>
+   <ItemGroup>
+     <ClInclude Include="AboutDlg.h">
+diff --git a/src/TortoiseMerge/resource.h b/src/TortoiseMerge/resource.h
+index 0bc2d3321..64ef176af 100644
+--- a/src/TortoiseMerge/resource.h
++++ b/src/TortoiseMerge/resource.h
+@@ -1,4 +1,4 @@
+-//{{NO_DEPENDENCIES}}
++﻿//{{NO_DEPENDENCIES}}
+ // Microsoft Visual C++ generated include file.
+ // Used by d:\TortoiseGit\src\Resources\TortoiseMergeENG.rc
+ //
+@@ -366,6 +366,7 @@
+ #define ID_REGEXFILTER_REGEXFILTER      32993
+ #define ID_EDIT_THREEWAY_ACTIONS        33001
+ #define ID_REGEX_NO_FILTER              33002
++#define ID_FILE_EXPORT                  33003
+ 
+ // Next default values for new objects
+ // 
